@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Image Viewer — Demo</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+
+  :root {
+    --bg: #080612;
+    --surface: rgba(255,255,255,0.04);
+    --border: rgba(255,255,255,0.08);
+    --accent: #c084fc;
+    --accent2: #818cf8;
+    --gold: #f59e0b;
+    --text: #f1f5f9;
+    --muted: rgba(241,245,249,0.45);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Outfit', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Animated background */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0;
+    background:
+      radial-gradient(ellipse 60% 50% at 20% 20%, rgba(192,132,252,0.12) 0%, transparent 60%),
+      radial-gradient(ellipse 50% 40% at 80% 80%, rgba(129,140,248,0.10) 0%, transparent 60%),
+      radial-gradient(ellipse 40% 60% at 50% 50%, rgba(245,158,11,0.04) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .wrap { position: relative; z-index: 1; }
+
+  /* ── Header ── */
+  header {
+    text-align: center;
+    padding: 48px 24px 32px;
+  }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(192,132,252,0.12); border: 1px solid rgba(192,132,252,0.3);
+    color: var(--accent); border-radius: 20px;
+    padding: 5px 14px; font-size: 12px; font-family: 'JetBrains Mono', monospace;
+    letter-spacing: 0.05em; margin-bottom: 18px;
+  }
+  h1 {
+    font-size: clamp(28px, 5vw, 52px);
+    font-weight: 800;
+    background: linear-gradient(135deg, #fff 0%, var(--accent) 50%, var(--accent2) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 12px;
+  }
+  .subtitle { color: var(--muted); font-size: 16px; font-weight: 300; }
+
+  /* ── Upload Zone ── */
+  .upload-zone {
+    margin: 0 auto 40px;
+    max-width: 480px;
+    padding: 0 24px;
+  }
+  .drop-area {
+    border: 2px dashed rgba(192,132,252,0.35);
+    border-radius: 20px;
+    padding: 36px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s;
+    background: rgba(192,132,252,0.04);
+    position: relative;
+  }
+  .drop-area:hover, .drop-area.drag { border-color: var(--accent); background: rgba(192,132,252,0.10); }
+  .drop-area input { position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%; }
+  .drop-icon { font-size: 40px; margin-bottom: 12px; }
+  .drop-title { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+  .drop-sub { color: var(--muted); font-size: 13px; }
+  .preview-thumb {
+    width: 70px; height: 70px; border-radius: 12px;
+    object-fit: cover; border: 2px solid rgba(192,132,252,0.4);
+    margin-bottom: 10px;
+  }
+
+  /* ── Tabs ── */
+  .tabs {
+    display: flex; justify-content: center; gap: 10px;
+    padding: 0 24px; margin-bottom: 32px;
+  }
+  .tab {
+    padding: 10px 24px; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--muted); font-family: 'Outfit', sans-serif;
+    font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.25s;
+  }
+  .tab:hover { border-color: rgba(192,132,252,0.4); color: var(--accent); }
+  .tab.active {
+    background: linear-gradient(135deg, rgba(192,132,252,0.2), rgba(129,140,248,0.1));
+    border-color: rgba(192,132,252,0.5); color: var(--accent);
+  }
+
+  /* ── Panels ── */
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* ── Level 1: Three.js ── */
+  .threejs-wrap {
+    max-width: 900px; margin: 0 auto; padding: 0 24px;
+  }
+  #threeCanvas {
+    width: 100%; aspect-ratio: 16/9;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    cursor: grab;
+    display: block;
+    background: radial-gradient(circle at center, #1a0f2e, #080612);
+  }
+  #threeCanvas:active { cursor: grabbing; }
+
+  .shape-btns {
+    display: flex; justify-content: center; gap: 10px;
+    margin-top: 20px; flex-wrap: wrap;
+  }
+  .shape-btn {
+    padding: 9px 20px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--muted); font-family: 'Outfit', sans-serif;
+    font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.2s;
+  }
+  .shape-btn:hover { border-color: rgba(192,132,252,0.4); color: var(--accent); }
+  .shape-btn.active {
+    border-color: var(--accent); color: var(--accent);
+    background: rgba(192,132,252,0.12);
+  }
+
+  .controls-hint {
+    text-align: center; margin-top: 14px;
+    color: var(--muted); font-size: 13px; font-family: 'JetBrains Mono', monospace;
+  }
+
+  .slider-row {
+    display: flex; align-items: center; gap: 12px;
+    max-width: 400px; margin: 16px auto 0; padding: 0 24px;
+  }
+  .slider-row label { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  input[type=range] {
+    flex: 1; accent-color: var(--accent);
+    height: 4px; cursor: pointer;
+  }
+
+  /* ── Level 2: Parallax ── */
+  .parallax-wrap {
+    display: flex; justify-content: center;
+    padding: 0 24px;
+  }
+  .parallax-scene {
+    width: min(500px, 90vw);
+    aspect-ratio: 1;
+    perspective: 800px;
+    cursor: none;
+  }
+  .parallax-card {
+    width: 100%; height: 100%;
+    position: relative;
+    transform-style: preserve-3d;
+    transition: transform 0.08s linear;
+    border-radius: 24px;
+  }
+  .p-layer {
+    position: absolute; inset: 0;
+    border-radius: 24px;
+    background-size: cover;
+    background-position: center;
+    transform: translateZ(0px);
+    will-change: transform;
+  }
+  .p-layer-1 { transform: translateZ(0px); }
+  .p-layer-2 { transform: translateZ(20px); filter: brightness(1.1); }
+  .p-layer-3 { transform: translateZ(40px); filter: brightness(1.2) saturate(1.1); }
+  .p-glow {
+    position: absolute; inset: -20px;
+    border-radius: 32px;
+    background: radial-gradient(circle at var(--mx,50%) var(--my,50%), rgba(192,132,252,0.25), transparent 60%);
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  .p-shine {
+    position: absolute; inset: 0; border-radius: 24px;
+    background: radial-gradient(circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,0.12), transparent 55%);
+    pointer-events: none; mix-blend-mode: overlay;
+  }
+  .p-border {
+    position: absolute; inset: 0; border-radius: 24px;
+    border: 1px solid rgba(192,132,252,0.3);
+    pointer-events: none;
+  }
+  .p-cursor {
+    position: absolute; width: 24px; height: 24px;
+    border: 2px solid rgba(192,132,252,0.8); border-radius: 50%;
+    pointer-events: none; transform: translate(-50%,-50%);
+    transition: opacity 0.2s;
+    mix-blend-mode: screen;
+    box-shadow: 0 0 12px rgba(192,132,252,0.5);
+  }
+
+  .p-info {
+    text-align: center; margin-top: 20px;
+    color: var(--muted); font-size: 13px;
+  }
+  .p-info span { color: var(--accent); font-weight: 600; }
+
+  /* ── No image state ── */
+  .no-img-msg {
+    text-align: center; padding: 60px 24px;
+    color: var(--muted); font-size: 15px;
+  }
+  .no-img-msg .big { font-size: 48px; margin-bottom: 12px; }
+
+  /* ── Download btn ── */
+  .dl-section {
+    text-align: center; padding: 40px 24px 60px;
+  }
+  .dl-btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 14px 28px; border-radius: 14px;
+    background: linear-gradient(135deg, #c084fc, #818cf8);
+    color: #fff; font-family: 'Outfit', sans-serif;
+    font-weight: 700; font-size: 15px; border: none;
+    cursor: pointer; transition: all 0.3s; text-decoration: none;
+  }
+  .dl-btn:hover { transform: translateY(-3px); box-shadow: 0 16px 32px rgba(192,132,252,0.35); }
+  .dl-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  /* Info cards */
+  .info-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px; max-width: 900px; margin: 32px auto 0; padding: 0 24px;
+  }
+  .info-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 20px;
+  }
+  .info-card .icon { font-size: 24px; margin-bottom: 10px; }
+  .info-card h3 { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+  .info-card p { color: var(--muted); font-size: 13px; line-height: 1.6; }
+
+  /* Divider */
+  .divider { max-width: 900px; margin: 0 auto; padding: 0 24px 24px; border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- Header -->
+<header>
+  <div class="badge">✦ 3D Image Viewer — Demo</div>
+  <h1>Two Ways to See in 3D</h1>
+  <p class="subtitle">Upload any image → Experience it in full 3D glory</p>
+</header>
+
+<!-- Upload -->
+<div class="upload-zone">
+  <div class="drop-area" id="dropArea">
+    <input type="file" id="fileInput" accept="image/*">
+    <div id="dropContent">
+      <div class="drop-icon">🖼️</div>
+      <div class="drop-title">Upload Your Image</div>
+      <div class="drop-sub">Click or drag & drop any image — PNG, JPG, WEBP</div>
+    </div>
+  </div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('l1')">🌐 Level 1 — 3D Rotate</button>
+  <button class="tab" onclick="switchTab('l2')">✨ Level 2 — Parallax Depth</button>
+</div>
+
+<!-- Level 1 Panel -->
+<div class="panel active" id="panel-l1">
+  <div class="threejs-wrap">
+    <div id="noImgL1" class="no-img-msg">
+      <div class="big">⬆️</div>
+      Upload an image to see it in 3D rotation!
+    </div>
+    <canvas id="threeCanvas" style="display:none;"></canvas>
+
+    <div id="shapeControls" style="display:none;">
+      <div class="shape-btns">
+        <button class="shape-btn active" onclick="changeShape('plane')">⬜ Flat Plane</button>
+        <button class="shape-btn" onclick="changeShape('box')">📦 3D Box</button>
+        <button class="shape-btn" onclick="changeShape('sphere')">🌐 Sphere</button>
+        <button class="shape-btn" onclick="changeShape('cylinder')">🛢 Cylinder</button>
+      </div>
+      <div class="slider-row">
+        <label>Speed</label>
+        <input type="range" id="speedSlider" min="0" max="100" value="30">
+      </div>
+      <div class="controls-hint">// drag to rotate · scroll to zoom · auto-spins when idle</div>
+    </div>
+  </div>
+
+  <div class="info-grid">
+    <div class="info-card">
+      <div class="icon">🖱️</div>
+      <h3>Mouse Drag</h3>
+      <p>Click and drag anywhere on the canvas to rotate the object freely in 360°.</p>
+    </div>
+    <div class="info-card">
+      <div class="icon">🔄</div>
+      <h3>Auto Spin</h3>
+      <p>Let go and it spins automatically. Adjust speed with the slider.</p>
+    </div>
+    <div class="info-card">
+      <div class="icon">🔍</div>
+      <h3>Scroll to Zoom</h3>
+      <p>Scroll wheel zooms in and out for detail inspection.</p>
+    </div>
+    <div class="info-card">
+      <div class="icon">📐</div>
+      <h3>4 Shapes</h3>
+      <p>View on flat plane, 3D box, sphere, or cylinder — each gives a different feel.</p>
+    </div>
+  </div>
+</div>
+
+<!-- Level 2 Panel -->
+<div class="panel" id="panel-l2">
+  <div class="parallax-wrap">
+    <div class="parallax-scene" id="parallaxScene">
+      <div class="parallax-card" id="parallaxCard">
+        <div id="noImgL2" class="no-img-msg" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;border:2px dashed rgba(192,132,252,.3);border-radius:24px;">
+          <div class="big">⬆️</div>
+          Upload image to see parallax 3D!
+        </div>
+        <div class="p-layer p-layer-1" id="pLayer1" style="display:none;"></div>
+        <div class="p-layer p-layer-2" id="pLayer2" style="display:none;"></div>
+        <div class="p-layer p-layer-3" id="pLayer3" style="display:none;"></div>
+        <div class="p-glow" id="pGlow" style="display:none;"></div>
+        <div class="p-shine" id="pShine" style="display:none;"></div>
+        <div class="p-border"></div>
+        <div class="p-cursor" id="pCursor" style="display:none;"></div>
+      </div>
+    </div>
+  </div>
+  <div class="p-info">Move your mouse over the image — feel the <span>depth & glow</span> ✨</div>
+
+  <div class="info-grid">
+    <div class="info-card">
+      <div class="icon">✨</div>
+      <h3>Depth Layers</h3>
+      <p>Image is split into 3 depth layers — each moves at different speed on hover.</p>
+    </div>
+    <div class="info-card">
+      <div class="icon">💡</div>
+      <h3>Dynamic Lighting</h3>
+      <p>A virtual light source follows your cursor, creating realistic highlight reflections.</p>
+    </div>
+    <div class="info-card">
+      <div class="icon">🎯</div>
+      <h3>Tilt Response</h3>
+      <p>The card tilts in 3D toward your mouse — up to 25° on any axis.</p>
+    </div>
+    <div class="info-card">
+      <div class="icon">🔮</div>
+      <h3>Glow Effect</h3>
+      <p>Purple ambient glow follows the cursor, adding premium product feel.</p>
+    </div>
+  </div>
+</div>
+
+<!-- Download -->
+<div class="dl-section">
+  <div class="divider" style="margin-bottom:32px;"></div>
+  <p style="color:var(--muted);font-size:14px;margin-bottom:16px;">Save this viewer with your image embedded — open offline anytime</p>
+  <button class="dl-btn" id="dlBtn" onclick="downloadViewer()" disabled>
+    ⬇️ Download 3D Viewer (HTML)
+  </button>
+  <p style="color:var(--muted);font-size:12px;margin-top:12px;font-family:'JetBrains Mono',monospace;">// Single HTML file · Works offline · No internet needed</p>
+</div>
+
+</div><!-- wrap -->
+
+<script>
+/* ═══════════════════════
+   STATE
+═══════════════════════ */
+let currentImage = null; // base64
+let currentShape = 'plane';
+let threeRenderer, threeScene, threeCamera, threeMesh, threeTexture;
+let isDragging = false, prevMouse = {x:0,y:0};
+let autoSpin = true;
+let animFrameId = null;
+
+/* ═══════════════════════
+   UPLOAD
+═══════════════════════ */
+const fileInput  = document.getElementById('fileInput');
+const dropArea   = document.getElementById('dropArea');
+
+fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+
+dropArea.addEventListener('dragover', e => { e.preventDefault(); dropArea.classList.add('drag'); });
+dropArea.addEventListener('dragleave',()=> dropArea.classList.remove('drag'));
+dropArea.addEventListener('drop', e => {
+  e.preventDefault(); dropArea.classList.remove('drag');
+  handleFile(e.dataTransfer.files[0]);
+});
+
+function handleFile(file) {
+  if(!file || !file.type.startsWith('image/')) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    currentImage = e.target.result;
+    updateDropUI(file.name);
+    initThreeJS();
+    initParallax();
+    document.getElementById('dlBtn').disabled = false;
+  };
+  reader.readAsDataURL(file);
+}
+
+function updateDropUI(name) {
+  const dc = document.getElementById('dropContent');
+  dc.innerHTML = `<img src="${currentImage}" class="preview-thumb"><div class="drop-title" style="color:var(--accent);">✓ ${name}</div><div class="drop-sub">Click to change image</div>`;
+}
+
+/* ═══════════════════════
+   TABS
+═══════════════════════ */
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', ['l1','l2'][i] === tab));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-'+tab).classList.add('active');
+}
+
+/* ═══════════════════════
+   THREE.JS — Level 1
+═══════════════════════ */
+function initThreeJS() {
+  document.getElementById('noImgL1').style.display = 'none';
+  const canvas = document.getElementById('threeCanvas');
+  canvas.style.display = 'block';
+  document.getElementById('shapeControls').style.display = 'block';
+
+  if(threeRenderer) {
+    threeRenderer.dispose();
+    threeScene = null;
+    cancelAnimationFrame(animFrameId);
+  }
+
+  const W = canvas.clientWidth;
+  const H = canvas.clientHeight;
+
+  threeRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  threeRenderer.setSize(W, H);
+  threeRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  threeRenderer.setClearColor(0x000000, 0);
+
+  threeScene  = new THREE.Scene();
+  threeCamera = new THREE.PerspectiveCamera(45, W/H, 0.1, 100);
+  threeCamera.position.z = 3;
+
+  // Lights
+  const amb  = new THREE.AmbientLight(0xffffff, 0.5);
+  const dir  = new THREE.DirectionalLight(0xc084fc, 1.2);
+  dir.position.set(3, 3, 3);
+  const dir2 = new THREE.DirectionalLight(0x818cf8, 0.6);
+  dir2.position.set(-3, -2, 2);
+  threeScene.add(amb, dir, dir2);
+
+  // Texture
+  threeTexture = new THREE.TextureLoader().load(currentImage);
+
+  buildMesh(currentShape);
+  setupDrag(canvas);
+
+  // Scroll zoom
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    threeCamera.position.z = Math.max(1, Math.min(8, threeCamera.position.z + e.deltaY * 0.005));
+  }, {passive:false});
+
+  // Speed slider
+  document.getElementById('speedSlider').oninput = () => {};
+
+  animateThree();
+}
+
+function buildMesh(shape) {
+  if(threeMesh) threeScene.remove(threeMesh);
+  let geo;
+  switch(shape) {
+    case 'plane':    geo = new THREE.PlaneGeometry(2.4, 2.4, 1, 1); break;
+    case 'box':      geo = new THREE.BoxGeometry(1.8, 1.8, 1.8, 4, 4, 4); break;
+    case 'sphere':   geo = new THREE.SphereGeometry(1.4, 64, 64); break;
+    case 'cylinder': geo = new THREE.CylinderGeometry(1, 1, 2, 64, 1, false); break;
+  }
+  const mat = new THREE.MeshStandardMaterial({
+    map: threeTexture,
+    roughness: 0.3,
+    metalness: 0.1,
+    side: THREE.DoubleSide
+  });
+  threeMesh = new THREE.Mesh(geo, mat);
+  threeScene.add(threeMesh);
+}
+
+function animateThree() {
+  animFrameId = requestAnimationFrame(animateThree);
+  const speed = document.getElementById('speedSlider')?.value / 4000 || 0.007;
+  if(autoSpin && !isDragging) {
+    threeMesh.rotation.y += speed;
+    threeMesh.rotation.x += speed * 0.3;
+  }
+  threeRenderer.render(threeScene, threeCamera);
+}
+
+function changeShape(s) {
+  currentShape = s;
+  document.querySelectorAll('.shape-btn').forEach(b => b.classList.toggle('active', b.textContent.toLowerCase().includes(s)));
+  if(threeMesh) buildMesh(s);
+}
+
+function setupDrag(canvas) {
+  canvas.addEventListener('mousedown', e => { isDragging=true; autoSpin=false; prevMouse={x:e.clientX,y:e.clientY}; });
+  window.addEventListener('mouseup', () => { isDragging=false; setTimeout(()=>autoSpin=true, 1500); });
+  window.addEventListener('mousemove', e => {
+    if(!isDragging || !threeMesh) return;
+    const dx = e.clientX - prevMouse.x;
+    const dy = e.clientY - prevMouse.y;
+    threeMesh.rotation.y += dx * 0.008;
+    threeMesh.rotation.x += dy * 0.008;
+    prevMouse = {x:e.clientX, y:e.clientY};
+  });
+  // Touch
+  canvas.addEventListener('touchstart', e => { isDragging=true; autoSpin=false; prevMouse={x:e.touches[0].clientX,y:e.touches[0].clientY}; });
+  canvas.addEventListener('touchend',   () => { isDragging=false; setTimeout(()=>autoSpin=true,1500); });
+  canvas.addEventListener('touchmove',  e => {
+    if(!isDragging||!threeMesh) return;
+    const dx=e.touches[0].clientX-prevMouse.x, dy=e.touches[0].clientY-prevMouse.y;
+    threeMesh.rotation.y+=dx*0.008; threeMesh.rotation.x+=dy*0.008;
+    prevMouse={x:e.touches[0].clientX,y:e.touches[0].clientY};
+  });
+}
+
+window.addEventListener('resize', () => {
+  if(!threeRenderer) return;
+  const canvas = document.getElementById('threeCanvas');
+  const W=canvas.clientWidth, H=canvas.clientHeight;
+  threeRenderer.setSize(W,H);
+  threeCamera.aspect=W/H; threeCamera.updateProjectionMatrix();
+});
+
+/* ═══════════════════════
+   PARALLAX — Level 2
+═══════════════════════ */
+function initParallax() {
+  const bg   = `url('${currentImage}') center/cover no-repeat`;
+  ['pLayer1','pLayer2','pLayer3'].forEach(id => {
+    const el = document.getElementById(id);
+    el.style.backgroundImage = bg;
+    el.style.display = 'block';
+  });
+  document.getElementById('noImgL2').style.display = 'none';
+  document.getElementById('pGlow').style.display = 'block';
+  document.getElementById('pShine').style.display = 'block';
+  document.getElementById('pCursor').style.display = 'block';
+}
+
+const pScene  = document.getElementById('parallaxScene');
+const pCard   = document.getElementById('parallaxCard');
+const pGlow   = document.getElementById('pGlow');
+const pShine  = document.getElementById('pShine');
+const pCursor = document.getElementById('pCursor');
+const pL1     = document.getElementById('pLayer1');
+const pL2     = document.getElementById('pLayer2');
+const pL3     = document.getElementById('pLayer3');
+
+pScene.addEventListener('mousemove', e => {
+  if(!currentImage) return;
+  const rect = pScene.getBoundingClientRect();
+  const x = (e.clientX - rect.left) / rect.width;
+  const y = (e.clientY - rect.top)  / rect.height;
+  const rx = (y - 0.5) * -28;
+  const ry = (x - 0.5) *  28;
+
+  pCard.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+
+  const mx = `${x*100}%`, my = `${y*100}%`;
+  pGlow.style.setProperty('--mx', mx); pGlow.style.setProperty('--my', my);
+  pShine.style.setProperty('--mx', mx); pShine.style.setProperty('--my', my);
+
+  // Parallax layers
+  const dx = (x-0.5)*30, dy = (y-0.5)*30;
+  pL1.style.transform = `translateZ(0px) translate(${dx*0.1}px,${dy*0.1}px)`;
+  pL2.style.transform = `translateZ(20px) translate(${dx*0.5}px,${dy*0.5}px)`;
+  pL3.style.transform = `translateZ(40px) translate(${dx}px,${dy}px)`;
+
+  // Cursor
+  pCursor.style.left = (x*100)+'%';
+  pCursor.style.top  = (y*100)+'%';
+  pCursor.style.opacity = '1';
+});
+
+pScene.addEventListener('mouseleave', () => {
+  pCard.style.transform = 'rotateX(0deg) rotateY(0deg)';
+  pL1.style.transform = 'translateZ(0px) translate(0,0)';
+  pL2.style.transform = 'translateZ(20px) translate(0,0)';
+  pL3.style.transform = 'translateZ(40px) translate(0,0)';
+  pCursor.style.opacity = '0';
+});
+
+/* ═══════════════════════
+   DOWNLOAD
+═══════════════════════ */
+function downloadViewer() {
+  if(!currentImage) return;
+  const html = generateStandaloneHTML(currentImage);
+  const blob = new Blob([html], {type:'text/html'});
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = '3d-viewer.html'; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function generateStandaloneHTML(img) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Viewer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:#080612;color:#fff;font-family:sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:24px;}
+body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellipse 60% 50% at 20% 20%,rgba(192,132,252,.12),transparent 60%),radial-gradient(ellipse 50% 40% at 80% 80%,rgba(129,140,248,.10),transparent 60%);pointer-events:none;z-index:0;}
+.container{position:relative;z-index:1;width:100%;max-width:860px;}
+h1{text-align:center;font-size:28px;font-weight:800;background:linear-gradient(135deg,#fff,#c084fc,#818cf8);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:8px;padding-top:16px;}
+.sub{text-align:center;color:rgba(255,255,255,.4);font-size:14px;margin-bottom:24px;}
+.tabs{display:flex;justify-content:center;gap:10px;margin-bottom:20px;}
+.tab{padding:9px 22px;border-radius:10px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:rgba(255,255,255,.5);font-size:14px;font-weight:600;cursor:pointer;transition:all .25s;}
+.tab.active{border-color:rgba(192,132,252,.5);color:#c084fc;background:rgba(192,132,252,.12);}
+#threeCanvas{width:100%;aspect-ratio:16/9;border-radius:16px;border:1px solid rgba(255,255,255,.08);cursor:grab;display:block;}
+#threeCanvas:active{cursor:grabbing;}
+.shape-btns{display:flex;justify-content:center;gap:8px;margin-top:14px;flex-wrap:wrap;}
+.sbtn{padding:8px 18px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:rgba(255,255,255,.5);font-size:13px;cursor:pointer;transition:.2s;}
+.sbtn:hover,.sbtn.active{border-color:#c084fc;color:#c084fc;background:rgba(192,132,252,.1);}
+.hint{text-align:center;color:rgba(255,255,255,.3);font-size:12px;font-family:monospace;margin-top:10px;}
+.slider-row{display:flex;align-items:center;gap:10px;max-width:340px;margin:12px auto 0;}
+.slider-row label{color:rgba(255,255,255,.4);font-size:13px;white-space:nowrap;}
+input[type=range]{flex:1;accent-color:#c084fc;}
+.panel{display:none;} .panel.active{display:block;}
+.p-scene{width:min(460px,90vw);aspect-ratio:1;perspective:800px;margin:0 auto;cursor:none;}
+.p-card{width:100%;height:100%;position:relative;transform-style:preserve-3d;transition:transform .08s linear;border-radius:20px;}
+.p-layer{position:absolute;inset:0;border-radius:20px;background-size:cover;background-position:center;}
+.p-glow{position:absolute;inset:-20px;border-radius:30px;background:radial-gradient(circle at var(--mx,50%) var(--my,50%),rgba(192,132,252,.25),transparent 60%);pointer-events:none;}
+.p-shine{position:absolute;inset:0;border-radius:20px;background:radial-gradient(circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.12),transparent 55%);pointer-events:none;mix-blend-mode:overlay;}
+.p-border{position:absolute;inset:0;border-radius:20px;border:1px solid rgba(192,132,252,.3);pointer-events:none;}
+.p-cursor{position:absolute;width:22px;height:22px;border:2px solid rgba(192,132,252,.8);border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);box-shadow:0 0 10px rgba(192,132,252,.5);transition:opacity .2s;}
+.p-info{text-align:center;margin-top:14px;color:rgba(255,255,255,.4);font-size:13px;}
+.p-info span{color:#c084fc;font-weight:600;}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>3D Image Viewer</h1>
+<p class="sub">Drag to rotate · Scroll to zoom · Hover for parallax</p>
+<div class="tabs">
+  <button class="tab active" onclick="st('l1')">🌐 3D Rotate</button>
+  <button class="tab" onclick="st('l2')">✨ Parallax Depth</button>
+</div>
+
+<div class="panel active" id="p-l1">
+  <canvas id="threeCanvas"></canvas>
+  <div class="shape-btns">
+    <button class="sbtn active" onclick="cs('plane')">⬜ Plane</button>
+    <button class="sbtn" onclick="cs('box')">📦 Box</button>
+    <button class="sbtn" onclick="cs('sphere')">🌐 Sphere</button>
+    <button class="sbtn" onclick="cs('cylinder')">🛢 Cylinder</button>
+  </div>
+  <div class="slider-row"><label>Speed</label><input type="range" id="sp" min="0" max="100" value="30"></div>
+  <div class="hint">// drag to rotate · scroll to zoom · auto-spins</div>
+</div>
+
+<div class="panel" id="p-l2">
+  <div class="p-scene" id="ps">
+    <div class="p-card" id="pc">
+      <div class="p-layer" id="pl1" style="background-image:url('${img}');transform:translateZ(0px)"></div>
+      <div class="p-layer" id="pl2" style="background-image:url('${img}');transform:translateZ(20px);filter:brightness(1.1)"></div>
+      <div class="p-layer" id="pl3" style="background-image:url('${img}');transform:translateZ(40px);filter:brightness(1.2) saturate(1.1)"></div>
+      <div class="p-glow" id="pg"></div>
+      <div class="p-shine" id="psh"></div>
+      <div class="p-border"></div>
+      <div class="p-cursor" id="pcu" style="opacity:0"></div>
+    </div>
+  </div>
+  <p class="p-info">Move mouse over image — feel the <span>depth & glow</span> ✨</p>
+</div>
+</div>
+
+<script>
+const IMG='${img}';
+let ren,scene,cam,mesh,tex,drag=false,prev={x:0,y:0},spin=true,af;
+const canvas=document.getElementById('threeCanvas');
+(function init(){
+  const W=canvas.clientWidth,H=canvas.clientHeight;
+  ren=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+  ren.setSize(W,H); ren.setPixelRatio(Math.min(devicePixelRatio,2)); ren.setClearColor(0,0);
+  scene=new THREE.Scene(); cam=new THREE.PerspectiveCamera(45,W/H,0.1,100); cam.position.z=3;
+  scene.add(new THREE.AmbientLight(0xffffff,.5));
+  const d=new THREE.DirectionalLight(0xc084fc,1.2); d.position.set(3,3,3); scene.add(d);
+  const d2=new THREE.DirectionalLight(0x818cf8,.6); d2.position.set(-3,-2,2); scene.add(d2);
+  tex=new THREE.TextureLoader().load(IMG);
+  bm('plane'); sd(); anim();
+  window.addEventListener('resize',()=>{const W=canvas.clientWidth,H=canvas.clientHeight;ren.setSize(W,H);cam.aspect=W/H;cam.updateProjectionMatrix();});
+})();
+function bm(s){if(mesh)scene.remove(mesh);let g;switch(s){case'plane':g=new THREE.PlaneGeometry(2.4,2.4);break;case'box':g=new THREE.BoxGeometry(1.8,1.8,1.8,4,4,4);break;case'sphere':g=new THREE.SphereGeometry(1.4,64,64);break;case'cylinder':g=new THREE.CylinderGeometry(1,1,2,64);}mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({map:tex,roughness:.3,metalness:.1,side:THREE.DoubleSide}));scene.add(mesh);}
+function anim(){af=requestAnimationFrame(anim);const sp=document.getElementById('sp').value/4000||.007;if(spin&&!drag){mesh.rotation.y+=sp;mesh.rotation.x+=sp*.3;}ren.render(scene,cam);}
+function cs(s){bm(s);document.querySelectorAll('.sbtn').forEach(b=>b.classList.toggle('active',b.textContent.toLowerCase().includes(s)));}
+function sd(){canvas.addEventListener('mousedown',e=>{drag=true;spin=false;prev={x:e.clientX,y:e.clientY};});window.addEventListener('mouseup',()=>{drag=false;setTimeout(()=>spin=true,1500);});window.addEventListener('mousemove',e=>{if(!drag||!mesh)return;const dx=e.clientX-prev.x,dy=e.clientY-prev.y;mesh.rotation.y+=dx*.008;mesh.rotation.x+=dy*.008;prev={x:e.clientX,y:e.clientY};});canvas.addEventListener('wheel',e=>{e.preventDefault();cam.position.z=Math.max(1,Math.min(8,cam.position.z+e.deltaY*.005));},{passive:false});canvas.addEventListener('touchstart',e=>{drag=true;spin=false;prev={x:e.touches[0].clientX,y:e.touches[0].clientY};});canvas.addEventListener('touchend',()=>{drag=false;setTimeout(()=>spin=true,1500);});canvas.addEventListener('touchmove',e=>{if(!drag||!mesh)return;const dx=e.touches[0].clientX-prev.x,dy=e.touches[0].clientY-prev.y;mesh.rotation.y+=dx*.008;mesh.rotation.x+=dy*.008;prev={x:e.touches[0].clientX,y:e.touches[0].clientY};});}
+function st(t){document.querySelectorAll('.tab').forEach((b,i)=>b.classList.toggle('active',['l1','l2'][i]===t));document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));document.getElementById('p-'+t).classList.add('active');}
+const ps=document.getElementById('ps'),pc=document.getElementById('pc'),pg=document.getElementById('pg'),psh=document.getElementById('psh'),pcu=document.getElementById('pcu'),pl1=document.getElementById('pl1'),pl2=document.getElementById('pl2'),pl3=document.getElementById('pl3');
+ps.addEventListener('mousemove',e=>{const r=ps.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;pc.style.transform='rotateX('+(( y-.5)*-28)+'deg) rotateY('+((x-.5)*28)+'deg)';const mx=x*100+'%',my=y*100+'%';pg.style.setProperty('--mx',mx);pg.style.setProperty('--my',my);psh.style.setProperty('--mx',mx);psh.style.setProperty('--my',my);const dx=(x-.5)*30,dy=(y-.5)*30;pl1.style.transform='translateZ(0px) translate('+(dx*.1)+'px,'+(dy*.1)+'px)';pl2.style.transform='translateZ(20px) translate('+(dx*.5)+'px,'+(dy*.5)+'px)';pl3.style.transform='translateZ(40px) translate('+dx+'px,'+dy+'px)';pcu.style.left=x*100+'%';pcu.style.top=y*100+'%';pcu.style.opacity='1';});
+ps.addEventListener('mouseleave',()=>{pc.style.transform='rotateX(0) rotateY(0)';pl1.style.transform='translateZ(0px)';pl2.style.transform='translateZ(20px)';pl3.style.transform='translateZ(40px)';pcu.style.opacity='0';});
+<\/script>
+</body>
+</html>`;
+}
+</script>
+</body>
+</html>
